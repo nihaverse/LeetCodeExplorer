@@ -13,7 +13,7 @@ LOG_HEADERS = {
     "cf-ray", "retry-after", "via",
 }
 RETRY_DELAY_SECONDS = 5
-REQUEST_TIMEOUT_SECONDS = 20
+REQUEST_TIMEOUT_SECONDS = 30
 RETRY_BUDGET_SECONDS = 90  # stay under Vercel's 120s proxy timeout and gunicorn's 150s
 
 
@@ -42,8 +42,9 @@ def fetch(path):
             error = UpstreamError("Could not reach the LeetCode data source.", 502)
         else:
             routing = response.headers.get("x-render-routing", "")
+            challenged = response.headers.get("cf-mitigated") == "challenge"
             if response.status_code in RETRY_STATUSES or (
-                response.status_code == 429 and "hibernate" in routing
+                response.status_code == 429 and ("hibernate" in routing or challenged)
             ):
                 logger.warning(
                     "upstream retryable status=%s path=%s body=%s",
