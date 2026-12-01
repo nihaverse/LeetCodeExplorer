@@ -31,3 +31,9 @@ db.sqlite3
 .venv/
 .env
 .vercel
+
+
+# Env variants and local backups
+.env.*
+*.backup.json
+*-backup.*
