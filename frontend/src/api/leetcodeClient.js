@@ -1,31 +1,45 @@
 import { API_BASE_URL, authFetch } from "./authClient";
 
+// 502/504 usually mean the free data service was asleep; the first attempt wakes it up.
+const RETRY_STATUSES = [502, 504];
+const MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 3000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * Fetch a normalized user profile from the Django backend.
  * authFetch adds the access token and retries once after a refresh on 401.
  */
 export async function getUserProfile(username) {
-  let response;
-  try {
-    response = await authFetch(
-      `${API_BASE_URL}/profile/${encodeURIComponent(username)}/`
-    );
-  } catch {
-    throw new Error("Could not reach the server. Please try again.");
-  }
+  const url = `${API_BASE_URL}/profile/${encodeURIComponent(username)}/`;
 
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    // response had no JSON body
-  }
+  for (let attempt = 1; ; attempt++) {
+    let response;
+    try {
+      response = await authFetch(url);
+    } catch {
+      throw new Error("Could not reach the server. Please try again.");
+    }
 
-  if (response.status === 401) {
-    throw new Error("Your session has expired. Please log in again.");
-  }
-  if (!response.ok) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      // response had no JSON body
+    }
+
+    if (response.status === 401) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+    if (response.ok) {
+      return data;
+    }
+
+    if (RETRY_STATUSES.includes(response.status) && attempt < MAX_ATTEMPTS) {
+      await sleep(RETRY_DELAY_MS);
+      continue;
+    }
     throw new Error(data?.error || "Failed to fetch user profile");
   }
-  return data;
 }
