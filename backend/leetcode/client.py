@@ -25,6 +25,11 @@ class UpstreamError(Exception):
 
 
 def fetch(path):
+    if getattr(settings, "DATA_SOURCE", "alfa") == "graphql":
+        from .lc_graphql import fetch_graphql  # imported here to avoid a circular import
+
+        return fetch_graphql(path)
+
     url = f"{settings.LEETCODE_API_BASE}{path}"
     started = time.monotonic()
 

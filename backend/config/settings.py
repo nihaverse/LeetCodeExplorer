@@ -196,3 +196,5 @@ CSRF_TRUSTED_ORIGINS = [
     ).split(",")
     if o
 ]
+
+DATA_SOURCE = os.getenv("DATA_SOURCE", "alfa")  # "alfa" or "graphql"
