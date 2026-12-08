@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   UserRound,
@@ -7,10 +6,10 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  Globe,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { signup } from "../../api/authClient";
+import GoogleButton from "./GoogleButton";
 
 function SignupForm({ onSwitchToLogin }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -219,13 +218,7 @@ function SignupForm({ onSwitchToLogin }) {
         </div>
 
         {/* Google */}
-        <button
-          type="button"
-          className="flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] text-sm font-medium text-[#e8d8c9] transition hover:border-white/20 hover:bg-white/[0.07]"
-        >
-          <Globe className="h-[18px] w-[18px] text-[#e98f63]" />
-          Continue with Google
-        </button>
+        <GoogleButton onError={setError} />
 
         {/* Login Link */}
         <p className="mt-4 text-center text-sm text-[#a89888]">

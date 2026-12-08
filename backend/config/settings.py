@@ -198,3 +198,5 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 DATA_SOURCE = os.getenv("DATA_SOURCE", "alfa")  # "alfa" or "graphql"
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")

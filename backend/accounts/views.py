@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .serializers import SignupSerializer, UserSerializer
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.exceptions import TokenError
 from django.conf import settings
 
@@ -18,6 +18,14 @@ from rest_framework.authentication import CSRFCheck
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
+
+User = get_user_model()
 
 
 def tokens_for(user):
@@ -148,3 +156,66 @@ def logout_view(request):
 def me_view(request):
     # Default auth (JWT) and permission (IsAuthenticated) already apply here.
     return Response(UserSerializer(request.user).data)
+
+def revoke_all_refresh_tokens(user):
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def google_login_view(request):
+    if not settings.GOOGLE_CLIENT_ID:
+        return Response(
+            {"error": "Google login is not configured."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    credential = request.data.get("credential")
+    if not credential or not isinstance(credential, str):
+        return Response(
+            {"error": "Missing Google credential."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        # Checks the signature, the expiry and that the token was issued for our Client ID.
+        info = google_id_token.verify_oauth2_token(
+            credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID
+        )
+    except ValueError:
+        return Response(
+            {"error": "Invalid Google token."}, status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    email = str(info.get("email", "")).strip().lower()
+    if not email or info.get("email_verified") is not True:
+        return Response(
+            {"error": "Your Google email is not verified."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    name = (info.get("name") or email.split("@")[0])[:150]
+
+    user = User.objects.filter(username=email).first()
+    created = user is None
+
+    if created:
+        # No password: this account can only be entered through Google (until password reset exists).
+        user = User.objects.create_user(username=email, email=email, first_name=name)
+    else:
+        if not user.is_active:
+            return Response(
+                {"error": "This account is disabled."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if user.has_usable_password():
+            # Pre-hijacking defence, see below.
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
+            revoke_all_refresh_tokens(user)
+
+    return auth_response(
+        user, status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    )

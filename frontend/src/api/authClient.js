@@ -100,6 +100,15 @@ export async function login({ email, password }) {
   return data.user;
 }
 
+export async function loginWithGoogle(credential) {
+  const data = await request("/auth/google/", {
+    method: "POST",
+    body: { credential },
+  });
+  setSession(data.access, data.user);
+  return data.user;
+}
+
 export async function logout() {
   try {
     await request("/auth/logout/", {
