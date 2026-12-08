@@ -1,414 +1,179 @@
 # LeetCode Explorer
 
-A full-stack LeetCode analytics platform that transforms a LeetCode username into meaningful performance insights. Users can explore their problem-solving statistics, contest performance, submission activity, and compare their progress with others through an interactive dashboard.
+A LeetCode analytics app: log in, search a username, and see solved problems, contest rating, streak, acceptance rate, difficulty mix, weekly activity and rating history, and compare with another user.
 
-## Project Status
+**Live:** https://leet-code-explorer-sandy.vercel.app
 
-| Feature | Status |
+## Status
+
+| Area | Status |
 |---|---|
-| Landing page with animated 3D cosmic background | Done |
-| Login / Signup UI | Done |
-| Dashboard UI | Done |
-| Django REST API for LeetCode profiles | Done |
-| Backend caching and error handling | Done |
-| Production deployment (Vercel + Render) | Done |
-| Production reverse proxy | Done |
-| Authentication and session handling | Partially implemented |
-| Profile fetching in production | Under investigation |
-| Compare Users page | Planned |
-| Visual Insights page | Planned |
-| Saved Profiles page | Planned |
-| MCP Server | Planned |
-| AI Companion | Planned |
-| Google OAuth | Planned |
+| Landing page (animated, 3D cosmic background) | Done |
+| Login / Signup (same route, form switches in place) | Done |
+| Authentication (JWT, httpOnly refresh cookie, CSRF, logout) | Done |
+| Dashboard with real data | Done |
+| Django backend, PostgreSQL, deployed | Done |
+| Google login (OAuth) | Planned |
+| Forgot password, email verification | Planned |
+| Compare Users page, Visual insights, Saved profiles | Planned |
+| Python MCP server and AI Companion | Planned |
 
-## Features
+## Tech stack
 
-### 1. Landing Page
-- Animated landing page with a 3D cosmic background.
-- Interactive UI and smooth scrolling.
-- GSAP-powered animations.
-- Responsive layout.
+**Frontend:** React 19, Vite, Tailwind CSS v4, React Router, Recharts, Lucide React, GSAP, Lenis, Three.js with React Three Fiber and Drei.
 
-### 2. User Authentication
-- Login and Signup interfaces.
-- Login and Signup forms accessible through the same route.
-- Backend authentication integration.
-- Session and cookie-based request handling.
+**Backend:** Django, Django REST Framework, Simple JWT (with token blacklist), django-cors-headers, dj-database-url, psycopg, gunicorn, requests. Dependencies are managed with uv.
 
-### 3. LeetCode Dashboard
-Search for a LeetCode username and explore:
+**Database:** PostgreSQL on Neon.
 
-- Total problems solved.
-- Easy, Medium, and Hard problem distribution.
-- Acceptance rate.
-- Current and maximum streak.
-- Contest rating and contest history.
-- Weekly submission activity.
-- Interactive charts and performance visualizations.
+**Hosting:** Vercel (frontend and a serverless proxy function), Render (Django).
 
-### 4. Backend API
-- Django REST Framework-based API.
-- Profile data normalization.
-- Response caching.
-- Error handling for unavailable users and external API failures.
-
-## Tech Stack
-
-### Frontend
-- React 19
-- Vite
-- Tailwind CSS v4
-- React Router
-- Recharts
-- Lucide React
-- GSAP
-- Lenis
-- Three.js
-- React Three Fiber
-- React Three Drei
-
-### Backend
-- Python
-- Django
-- Django REST Framework
-- django-cors-headers
-- requests
-- python-dotenv
-- uv
-
-### External Data Source
-- [Alfa LeetCode API](https://github.com/alfaarghya/alfa-leetcode-api)
-
-### Deployment
-- Frontend: Vercel
-- Backend: Render
-- Reverse Proxy: Vercel Serverless Functions
-
-## Production Deployment & Reverse Proxy
-
-The application uses a Vercel Serverless Function as a reverse proxy to communicate with the Django backend hosted on Render.
-
-### Production Architecture
+## Architecture
 
 ```text
-                    Browser
-                       |
-                       | Same-origin API requests
-                       | /api/*
-                       v
-                Vercel (Frontend)
-                       |
-                       | Vercel Serverless Function
-                       | frontend/api/[...path].js
-                       v
-                Render (Django Backend)
-                       |
-                       | External API requests
-                       v
-                 Alfa LeetCode API
+Browser
+  |  /api/...
+  v
+Vercel  (frontend/api/index.js, a serverless proxy)
+  |
+  v
+Django on Render
+  |
+  v
+LeetCode GraphQL   (DATA_SOURCE=graphql)
+  or alfa-leetcode-api   (DATA_SOURCE=alfa, optional fallback)
 ```
 
-### Reverse Proxy Implementation
+The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*` and `/api/profile/*` to Django, so the refresh cookie is first-party and stays same-site. Routes are listed explicitly in `frontend/vercel.json`. If you add a new backend route, add a rule for it there too.
 
-A catch-all Vercel Serverless Function is implemented at:
+## Authentication
 
-```text
-frontend/
-└── api/
-    └── [...path].js
-```
+- Email and password signup and login.
+- **Access token** (30 minutes) is kept in memory only, never in `localStorage`.
+- **Refresh token** (7 days) lives in an `httpOnly` cookie (`lc_refresh`), `SameSite=Lax`, `Secure` in production, limited to the `/api/auth/` path.
+- Refresh tokens **rotate** on every refresh, and used tokens are **blacklisted**. Logout blacklists the current one.
+- Refresh and logout require a **CSRF token** (`GET /api/auth/csrf/`, sent back as `X-CSRFToken`).
+- `/dashboard` is a protected route. A logged-in user opening `/login` is sent to the dashboard.
 
-The proxy forwards frontend API requests to the Render-hosted Django backend.
-
-Key responsibilities:
-
-- Routes `/api/*` requests through a Vercel Serverless Function.
-- Forwards HTTP methods, query parameters, and request bodies.
-- Preserves relevant request headers, including authentication and CSRF-related headers.
-- Forwards cookies between the browser and backend.
-- Handles Django trailing-slash URL requirements.
-- Preserves backend response status codes and response bodies.
-- Forwards `Set-Cookie` response headers.
-
-This allows the frontend to communicate with the backend through same-origin API endpoints instead of making direct cross-origin requests to Render.
-
-### Deployment Configuration
-
-- Frontend deployed on Vercel.
-- Django backend deployed on Render.
-- Vercel project root directory configured as `frontend` so that the serverless API function is detected.
-- Backend URL configured in the reverse proxy.
-- Django CSRF trusted origins configured for the deployed frontend domain.
-- Frontend requests use credentials where required for cookie-based authentication.
-
-### Current Production Status
-
-| Component | Status |
-|---|---|
-| Vercel frontend deployment | Working |
-| Vercel-to-Render API routing | Working |
-| CSRF endpoint and cookie forwarding | Verified |
-| Login and dashboard access | Verified |
-| Authentication header forwarding | Verified |
-| Profile fetching through external data source | Under investigation |
-
-**Note:** The reverse proxy and backend communication are working. Profile fetching has a separate unresolved external data-source issue, which is being investigated independently.
-
-## Project Structure
+## Project structure
 
 ```text
-LeetCodeExplorer/
-│
+LeetCode/
 ├── frontend/
-│   ├── api/
-│   │   └── [...path].js       # Vercel reverse proxy
-│   │
+│   ├── api/index.js         Vercel serverless proxy to Django
+│   ├── vercel.json          rewrites for the proxy and the SPA fallback
 │   └── src/
-│       ├── api/
-│       │   └── leetcodeClient.js
-│       │
-│       ├── components/
-│       │   ├── common/
-│       │   ├── dashboard/
-│       │   ├── landing/
-│       │   ├── layout/
-│       │   └── login/
-│       │
-│       ├── hooks/
-│       │   └── useLeetCodeUser.js
-│       │
-│       ├── pages/
-│       │   ├── LandingPage.jsx
-│       │   ├── LoginPage.jsx
-│       │   └── Dashboard.jsx
-│       │
-│       ├── styles/
-│       │   └── theme.css
-│       │
-│       └── utils/
-│
+│       ├── api/             authClient.js, leetcodeClient.js
+│       ├── components/      common, dashboard, landing, layout, login
+│       ├── hooks/           useLeetCodeUser.js
+│       ├── pages/           LandingPage, LoginPage, Dashboard
+│       └── styles/          theme.css (design tokens)
 └── backend/
-    ├── config/
-    │   ├── settings.py
-    │   └── urls.py
-    │
-    └── leetcode/
-        ├── client.py
-        ├── services.py
-        ├── views.py
-        └── urls.py
+    ├── config/              settings and urls
+    ├── accounts/            signup, login, logout, refresh, me
+    └── leetcode/            client.py, lc_graphql.py, services.py, views.py
 ```
 
-## Application Routes
+## Routes
 
-| Route | Description |
+| Route | Page |
 |---|---|
 | `/` | Landing page |
 | `/login` | Login and Signup |
-| `/dashboard` | LeetCode analytics dashboard |
+| `/dashboard` | Profile dashboard (login required) |
 
-## Backend API
+## API
 
-### Get LeetCode Profile
+All routes need a valid access token except the auth routes.
 
-**Endpoint:**
+| Method and path | Purpose |
+|---|---|
+| `GET /api/auth/csrf/` | Get a CSRF token |
+| `POST /api/auth/signup/` | Create an account, returns `user` and `access`, sets the refresh cookie |
+| `POST /api/auth/login/` | Log in, same response as signup |
+| `POST /api/auth/token/refresh/` | New access token from the cookie (needs CSRF) |
+| `POST /api/auth/logout/` | Blacklist the refresh token and clear the cookie (needs CSRF) |
+| `GET /api/auth/me/` | The current user |
+| `GET /api/profile/<username>/` | Normalized LeetCode profile |
 
-```http
-GET /api/profile/<username>/
-```
+The profile response contains name, avatar, country, solved counts, acceptance rate, streak, contest stats (or `null` if the user never took part in a contest), the last 6 attended contests, and 12 weeks of submission activity. Successful profiles are cached for 10 minutes, and a stale copy (up to one day) is served if the data source fails. Errors return `{"error": "..."}` with a matching status: 404 user not found, 429 rate limit, 502/504 upstream problems.
 
-Fetches and returns normalized LeetCode profile information.
+## Data source
 
-### Response Data
+`DATA_SOURCE` picks where Django gets LeetCode data:
 
-The API provides:
+- `graphql`: Django calls `https://leetcode.com/graphql` directly (`backend/leetcode/lc_graphql.py`). This is what production uses.
+- `alfa` (the default in code): Django calls an [alfa-leetcode-api](https://github.com/alfaarghya/alfa-leetcode-api) instance set in `LEETCODE_API_BASE`, with retries for services that are waking up.
 
-- User name and avatar.
-- Country information.
-- Total solved problems.
-- Easy, Medium, and Hard solved counts.
-- Acceptance rate.
-- Current and maximum streak.
-- Contest rating and contest statistics.
-- Recent attended contests.
-- Weekly submission activity.
+The GraphQL queries are based on alfa-leetcode-api, which is MIT licensed. This is an unofficial use of LeetCode's GraphQL endpoint, so queries and rate limits can change without notice.
 
-### Caching
+## Running locally
 
-Successful profile responses are cached for 10 minutes to reduce repeated external API requests.
+Two servers run at the same time.
 
-### Error Handling
+**1. Backend**
 
-The API handles common failure scenarios, including:
-
-- User not found.
-- External API rate limiting.
-- External API errors.
-- Backend timeouts.
-
-## Local Development Setup
-
-The application requires three services to run locally:
-
-1. Alfa LeetCode API
-2. Django Backend
-3. React Frontend
-
-### Prerequisites
-
-- Python
-- Node.js and npm
-- Git
-- uv
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/nihaverse/LeetCodeExplorer.git
-cd LeetCodeExplorer
-```
-
-### 2. Start Alfa LeetCode API
-
-Clone the [Alfa LeetCode API](https://github.com/alfaarghya/alfa-leetcode-api) separately, outside this repository.
-
-```bash
-npm install
-npm run build
-npm start
-```
-
-The API should be available at:
+Create `backend/.env`:
 
 ```text
-http://localhost:3000
+DATA_SOURCE=graphql
 ```
 
-### 3. Start Django Backend
-
-Navigate to the backend directory:
-
-```bash
+```powershell
 cd backend
-```
-
-Create a `.env` file:
-
-```env
-LEETCODE_API_BASE=http://localhost:3000
-```
-
-Install dependencies:
-
-```bash
 uv sync
-```
-
-Apply migrations:
-
-```bash
 uv run python manage.py migrate
-```
-
-Start the development server:
-
-```bash
 uv run python manage.py runserver
 ```
 
-The backend should be available at:
+Runs on `http://127.0.0.1:8000` with a local SQLite database.
 
-```text
-http://localhost:8000
-```
+**2. Frontend**
 
-### 4. Start React Frontend
-
-Open another terminal:
-
-```bash
+```powershell
 cd frontend
-```
-
-Install dependencies:
-
-```bash
 npm install
-```
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-The frontend should be available at:
+Runs on `http://localhost:5173`. The Vite dev server proxies `/api` to Django, so cookies work the same way as in production.
 
-```text
-http://localhost:5173
-```
+## Environment variables
 
-## Environment Variables
+**Backend**
 
-### Backend
-
-| Variable | Description |
+| Variable | Purpose |
 |---|---|
-| `LEETCODE_API_BASE` | Base URL of the Alfa LeetCode API |
+| `DJANGO_SECRET_KEY` | Secret key (required in production) |
+| `DJANGO_DEBUG` | `False` in production |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hosts, for example `.onrender.com` |
+| `CSRF_TRUSTED_ORIGINS` | The deployed frontend origin |
+| `CORS_ALLOWED_ORIGINS` | Extra allowed origins (optional) |
+| `DATABASE_URL` | PostgreSQL connection string (SQLite is used if unset) |
+| `DATA_SOURCE` | `graphql` or `alfa` |
+| `LEETCODE_API_BASE` | Only needed when `DATA_SOURCE=alfa` |
 
-### Frontend
+**Frontend**
 
-| Variable | Description |
+| Variable | Purpose |
 |---|---|
-| `VITE_API_BASE_URL` | Backend API base URL; can be configured for local development |
+| `VITE_API_BASE_URL` | Optional. Defaults to `/api` (same-origin), which is what you want |
 
-**Important:** Never commit `.env` files or expose secrets in the repository.
+Never commit `.env` files.
 
-## Design System
+## Deployment notes
 
-The application uses a warm, dark visual theme with a focus on clarity and interactive data visualization.
+- **Vercel:** Root Directory is `frontend`. The serverless function in `frontend/api/` and `vercel.json` handle the proxy and the SPA fallback.
+- **Render:** Root Directory is `backend`. Build command is `pip install -r requirements.txt && python manage.py migrate`, and start command is `gunicorn config.wsgi:application --timeout 150`.
+- Free Render services sleep after about 15 minutes without traffic, so the first request after a break can take around a minute.
 
-| Design Token | Value |
-|---|---|
-| Background | `#1a1310` |
-| Surface | `#221a15` |
-| Primary | `#e07b4c` |
-| Secondary | `#7aab9b` |
-| Gold | `#e6b84a` |
-| Coral | `#d9604f` |
-| Text | `#f4e8dc` |
-| Muted | `#a89888` |
+## Notes and limitations
 
-**Typography:** Inter and Space Grotesk.
+- Weekly activity counts **submissions**, not solved problems, because that is what LeetCode's calendar provides. The calendar covers the current year.
+- Design elements that LeetCode data cannot support (yearly target, peer percentile, weekly quest) are intentionally left out.
+- "Continue with Google" and "Forgot password" are not connected yet.
+- Terms of Service and Privacy Policy in the signup form are text only.
 
-Design tokens are maintained in:
+## Credits
 
-```text
-frontend/src/styles/theme.css
-```
-
-## Known Limitations
-
-- Weekly activity represents submissions, not problems solved.
-- Contest statistics may be unavailable for users who have not participated in contests.
-- Yearly targets, peer percentiles, and weekly quests are not currently supported by the data source.
-- Production profile fetching is under investigation due to an external data-source error.
-
-## Future Roadmap
-
-- [ ] Compare multiple LeetCode users.
-- [ ] Visual Insights page.
-- [ ] Save and manage favorite profiles.
-- [ ] Google OAuth integration.
-- [ ] MCP Server integration.
-- [ ] AI Companion for personalized performance insights.
-- [ ] Advanced progress tracking and analytics.
-
-## Repository
-
-GitHub: https://github.com/nihaverse/LeetCodeExplorer
-
----
-
-**LeetCode Explorer** — Turn coding activity into meaningful insights.
+[alfa-leetcode-api](https://github.com/alfaarghya/alfa-leetcode-api) by alfaarghya (MIT) was the original data source and the reference for the GraphQL queries.
