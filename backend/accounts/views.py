@@ -8,8 +8,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .serializers import SignupSerializer, UserSerializer
-from django.contrib.auth import authenticate, get_user_model
+from .serializers import UserSerializer
+from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.exceptions import TokenError
 from django.conf import settings
 
@@ -69,17 +69,6 @@ def enforce_csrf(request):
     reason = check.process_view(request, None, (), {})
     if reason:
         raise PermissionDenied(f"CSRF Failed: {reason}")
-
-@api_view(["POST"])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def signup_view(request):
-    serializer = SignupSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    user = serializer.save()
-
-    # signup_view mein, purane return ki jagah:
-    return auth_response(user, status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])

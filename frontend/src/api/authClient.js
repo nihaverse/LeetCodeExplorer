@@ -82,24 +82,6 @@ async function csrfHeaders() {
 
 /* ---------- auth actions ---------- */
 
-export async function signup({ name, email, password }) {
-  const data = await request("/auth/signup/", {
-    method: "POST",
-    body: { name, email, password },
-  });
-  setSession(data.access, data.user);
-  return data.user;
-}
-
-export async function login({ email, password }) {
-  const data = await request("/auth/login/", {
-    method: "POST",
-    body: { email, password },
-  });
-  setSession(data.access, data.user);
-  return data.user;
-}
-
 export async function loginWithGoogle(credential) {
   const data = await request("/auth/google/", {
     method: "POST",
