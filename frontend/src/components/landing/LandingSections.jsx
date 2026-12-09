@@ -813,13 +813,24 @@ function LandingFooter() {
           Built for curious minds. Keep learning, keep growing.
         </p>
 
-        <Link
+        <div
           data-footer-item
-          to="/dashboard"
-          className="text-xs font-semibold text-primary transition-colors hover:text-text"
+          className="flex items-center gap-5 text-xs font-semibold"
         >
-          Go to Dashboard <ArrowUpRight className="ml-1 inline" size={13} />
-        </Link>
+          <a
+            href="/privacy.html"
+            className="text-muted transition-colors hover:text-text"
+          >
+            Privacy Policy
+          </a>
+
+          <Link
+            to="/dashboard"
+            className="text-primary transition-colors hover:text-text"
+          >
+            Go to Dashboard <ArrowUpRight className="ml-1 inline" size={13} />
+          </Link>
+        </div>
       </div>
     </footer>
   );
