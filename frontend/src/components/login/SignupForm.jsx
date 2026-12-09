@@ -36,12 +36,6 @@ function SignupForm({ onSwitchToLogin }) {
 
         <GoogleButton onError={setError} />
 
-        <p className="mt-4 text-center text-xs leading-5 text-[#75675c]">
-          By continuing, you agree to the{" "}
-          <span className="font-medium text-[#e98f63]">Terms of Service</span> and{" "}
-          <span className="font-medium text-[#e98f63]">Privacy Policy</span>.
-        </p>
-
         <p className="mt-4 text-center text-sm text-[#a89888]">
           Already have an account?{" "}
           <button

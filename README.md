@@ -172,7 +172,6 @@ Never commit `.env` files.
 - Weekly activity counts **submissions**, not solved problems, because that is what LeetCode's calendar provides. The calendar covers the current year.
 - Design elements that LeetCode data cannot support (yearly target, peer percentile, weekly quest) are intentionally left out.
 - "Continue with Google" and "Forgot password" are not connected yet.
-- Terms of Service and Privacy Policy in the signup form are text only.
 
 ## Credits
 
