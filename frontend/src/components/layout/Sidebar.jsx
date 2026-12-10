@@ -1,3 +1,4 @@
+import { NavLink } from "react-router-dom";
 import {
   Code2,
   LayoutDashboard,
@@ -7,11 +8,14 @@ import {
 } from "lucide-react";
 
 const menu = [
-  { title: "Profile dashboard", icon: LayoutDashboard, active: true },
-  { title: "Compare users", icon: Users, active: false },
-  { title: "Visual insights", icon: BarChart3, active: false },
-  { title: "Saved profiles", icon: Bookmark, active: false },
+  { title: "Profile dashboard", icon: LayoutDashboard, to: "/dashboard" },
+  { title: "Compare users", icon: Users, to: "/compare" },
+  { title: "Visual insights", icon: BarChart3 },
+  { title: "Saved profiles", icon: Bookmark },
 ];
+
+const itemClass =
+  "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors duration-200";
 
 function Sidebar() {
   return (
@@ -36,23 +40,33 @@ function Sidebar() {
       </p>
 
       <nav className="space-y-2 px-4">
-        {menu.map((item) => {
-          const Icon = item.icon;
-
-          return (
-            <button
-              key={item.title}
-              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors duration-200 ${
-                item.active
-                  ? "bg-primary font-semibold text-background"
-                  : "text-muted hover:bg-white/5 hover:text-text"
-              }`}
+        {menu.map(({ title, icon: Icon, to }) =>
+          to ? (
+            <NavLink
+              key={title}
+              to={to}
+              className={({ isActive }) =>
+                `${itemClass} ${
+                  isActive
+                    ? "bg-primary font-semibold text-background"
+                    : "text-muted hover:bg-white/5 hover:text-text"
+                }`
+              }
             >
               <Icon size={20} />
-              <span>{item.title}</span>
+              <span>{title}</span>
+            </NavLink>
+          ) : (
+            <button
+              key={title}
+              type="button"
+              className={`${itemClass} text-muted hover:bg-white/5 hover:text-text`}
+            >
+              <Icon size={20} />
+              <span>{title}</span>
             </button>
-          );
-        })}
+          )
+        )}
       </nav>
     </aside>
   );
