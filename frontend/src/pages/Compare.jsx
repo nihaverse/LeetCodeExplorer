@@ -1,7 +1,26 @@
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { GitCompareArrows } from "lucide-react";
 
 import Sidebar from "../components/layout/Sidebar";
 import TopNavbar from "../components/layout/TopNavbar";
+import ProfileRoster from "../components/compare/ProfileRoster";
+import useComparedProfiles from "../hooks/useComparedProfiles";
+
+const MAX_PROFILES = 4;
+
+function parseUsers(raw) {
+  const seen = new Set();
+  const list = [];
+  for (const part of raw.split(",")) {
+    const name = part.trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    list.push(name);
+  }
+  return list.slice(0, MAX_PROFILES);
+}
 
 function Breadcrumb() {
   return (
@@ -17,6 +36,39 @@ function Breadcrumb() {
 }
 
 function Compare() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const raw = searchParams.get("users") ?? "";
+  const usernames = useMemo(() => parseUsers(raw), [raw]);
+  const profiles = useComparedProfiles(usernames);
+
+  function updateUsers(list) {
+    setSearchParams(list.length ? { users: list.join(",") } : {}, {
+      replace: true,
+    });
+  }
+
+  // Returns an error message, or null when the profile was added.
+  function addUser(value) {
+    const name = value.trim();
+    if (!name) return "Enter a LeetCode username.";
+    if (/[\s,]/.test(name)) {
+      return "LeetCode usernames can't contain spaces or commas.";
+    }
+    if (name.length > 40) return "That username is too long.";
+    if (usernames.some((u) => u.toLowerCase() === name.toLowerCase())) {
+      return `${name} is already in the lineup.`;
+    }
+    if (usernames.length >= MAX_PROFILES) {
+      return `You can compare up to ${MAX_PROFILES} profiles.`;
+    }
+    updateUsers([...usernames, name]);
+    return null;
+  }
+
+  function removeUser(username) {
+    updateUsers(usernames.filter((u) => u !== username));
+  }
+
   return (
     <div className="min-h-screen bg-background text-text">
       <Sidebar />
@@ -24,7 +76,7 @@ function Compare() {
       <div className="lg:ml-72">
         <TopNavbar left={<Breadcrumb />} />
 
-        <main className="px-4 pb-12 pt-28 sm:px-8">
+        <main className="space-y-8 px-4 pb-12 pt-28 sm:px-8">
           {/* Hero */}
           <section className="relative overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-10">
             <div className="max-w-2xl">
@@ -38,12 +90,24 @@ function Compare() {
                 Line up profiles, compare the numbers that matter, and turn every
                 gap into a focused practice plan.
               </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <span className="rounded-full bg-white/5 px-4 py-2 text-sm text-muted">
+                  {usernames.length}{" "}
+                  {usernames.length === 1 ? "profile" : "profiles"} selected
+                </span>
+              </div>
             </div>
 
             <div className="absolute right-6 top-6 hidden h-24 w-24 items-center justify-center rounded-3xl border border-border bg-background text-primary sm:flex">
               <GitCompareArrows size={40} />
             </div>
           </section>
+
+          <ProfileRoster
+            profiles={profiles}
+            onAdd={addUser}
+            onRemove={removeUser}
+          />
         </main>
       </div>
     </div>

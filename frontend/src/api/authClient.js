@@ -22,7 +22,8 @@ function notify() {
 function setSession(token, user) {
   accessToken = token;
   if (user !== undefined) currentUser = user;
-  notify();
+  // A refresh restores the token before we know the user; that is not a logout.
+  if (currentUser) notify();
 }
 
 function clearSession() {
