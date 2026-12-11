@@ -9,6 +9,7 @@ import useComparedProfiles from "../hooks/useComparedProfiles";
 import SummaryCards from "../components/compare/SummaryCards";
 import Scoreboard from "../components/compare/Scoreboard";
 import SkillRadar from "../components/compare/SkillRadar";
+import SolveVelocity from "../components/compare/SolveVelocity";
 
 const MAX_PROFILES = 4;
 
@@ -119,7 +120,14 @@ function Compare() {
               </div>
               <SkillRadar profiles={profiles} />
             </div>
-          )}          
+          )}
+          {profiles.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <div className="xl:col-span-2">
+                <SolveVelocity profiles={profiles} />
+              </div>
+            </div>
+          )}
         </main>
       </div>
     </div>

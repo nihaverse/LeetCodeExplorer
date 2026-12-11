@@ -7,14 +7,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-
-// Colours follow the roster order, so a profile keeps its colour while others are added or removed.
-const COLORS = [
-  "var(--primary)",
-  "var(--secondary)",
-  "var(--gold)",
-  "var(--coral)",
-];
+import { PROFILE_COLORS } from "../../utils/compare";
 
 const AXES = [
   { label: "Easy", get: (d) => d.solved.easy ?? 0, format: (n) => `${n}` },
@@ -42,7 +35,7 @@ function SkillRadar({ profiles }) {
     .map((profile, index) => ({
       ...profile,
       key: `u${index}`,
-      color: COLORS[index % COLORS.length],
+      color: PROFILE_COLORS[index % PROFILE_COLORS.length],
     }))
     .filter((profile) => profile.status === "ready");
 

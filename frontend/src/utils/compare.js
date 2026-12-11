@@ -29,3 +29,11 @@ export function leaderOf(entries, getValue) {
 export const formatNumber = (value) => Number(value).toLocaleString();
 
 export const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+// Colours follow the roster order, so a profile keeps its colour in every chart.
+export const PROFILE_COLORS = [
+  "var(--primary)",
+  "var(--secondary)",
+  "var(--gold)",
+  "var(--coral)",
+];
