@@ -7,6 +7,7 @@ import TopNavbar from "../components/layout/TopNavbar";
 import ProfileRoster from "../components/compare/ProfileRoster";
 import useComparedProfiles from "../hooks/useComparedProfiles";
 import SummaryCards from "../components/compare/SummaryCards";
+import Scoreboard from "../components/compare/Scoreboard";
 
 const MAX_PROFILES = 4;
 
@@ -110,6 +111,7 @@ function Compare() {
             onRemove={removeUser}
           />
           <SummaryCards profiles={profiles} />
+          <Scoreboard profiles={profiles} />          
         </main>
       </div>
     </div>
