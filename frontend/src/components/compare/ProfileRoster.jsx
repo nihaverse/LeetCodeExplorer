@@ -3,8 +3,11 @@ import { Search, X } from "lucide-react";
 
 function RosterCard({ profile, isBase, onRemove }) {
   const { username, status, data, error } = profile;
+  const showName =
+    data?.name &&
+    data.name.toLowerCase() !== (data.username ?? username).toLowerCase();
   const subtitle = data
-    ? [data.name, data.contest?.badge].filter(Boolean).join(" · ")
+    ? [showName ? data.name : null, data.contest?.badge].filter(Boolean).join(" · ")
     : "";
 
   return (
