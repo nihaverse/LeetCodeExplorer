@@ -8,6 +8,7 @@ import ProfileRoster from "../components/compare/ProfileRoster";
 import useComparedProfiles from "../hooks/useComparedProfiles";
 import SummaryCards from "../components/compare/SummaryCards";
 import Scoreboard from "../components/compare/Scoreboard";
+import SkillRadar from "../components/compare/SkillRadar";
 
 const MAX_PROFILES = 4;
 
@@ -111,7 +112,14 @@ function Compare() {
             onRemove={removeUser}
           />
           <SummaryCards profiles={profiles} />
-          <Scoreboard profiles={profiles} />          
+          {profiles.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <div className="xl:col-span-2">
+                <Scoreboard profiles={profiles} />
+              </div>
+              <SkillRadar profiles={profiles} />
+            </div>
+          )}          
         </main>
       </div>
     </div>

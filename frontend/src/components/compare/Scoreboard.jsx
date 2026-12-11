@@ -43,7 +43,7 @@ function Scoreboard({ profiles }) {
   const ready = profiles.filter((p) => p.status === "ready");
 
   return (
-    <section className="rounded-3xl border border-border bg-surface p-6">
+    <section className="h-full rounded-3xl border border-border bg-surface p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold tracking-[0.2em] text-primary">
