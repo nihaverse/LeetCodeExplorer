@@ -97,3 +97,52 @@ def get_profile(username):
         "contestHistory": _contest_history(contest),
         "weeklyActivity": _weekly_activity(calendar),
     }
+
+INSIGHTS_DAYS = 84
+
+
+def _calendar_counts(name, year):
+    data = fetch(f"/{name}/calendar?year={year}")
+    try:
+        raw = json.loads(data.get("submissionCalendar") or "{}")
+    except ValueError:
+        raw = {}
+
+    counts = {}
+    for timestamp, count in raw.items():
+        try:
+            day = datetime.fromtimestamp(int(timestamp), tz=timezone.utc).date()
+            counts[day] = counts.get(day, 0) + int(count)
+        except (ValueError, TypeError, OverflowError, OSError):
+            continue
+    return counts
+
+
+def get_insights(username):
+    name = quote(username, safe="")
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=INSIGHTS_DAYS - 1)
+    previous_start = start - timedelta(days=INSIGHTS_DAYS)
+
+    counts = {}
+    for year in range(previous_start.year, today.year + 1):
+        for day, count in _calendar_counts(name, year).items():
+            counts[day] = max(counts.get(day, 0), count)
+
+    days = []
+    for i in range(INSIGHTS_DAYS):
+        day = start + timedelta(days=i)
+        days.append({"date": day.isoformat(), "count": counts.get(day, 0)})
+
+    previous_total = sum(
+        counts.get(previous_start + timedelta(days=i), 0)
+        for i in range(INSIGHTS_DAYS)
+    )
+
+    return {
+        "periodDays": INSIGHTS_DAYS,
+        "start": start.isoformat(),
+        "end": today.isoformat(),
+        "days": days,
+        "previousTotal": previous_total,
+    }
