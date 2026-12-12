@@ -6,6 +6,8 @@ import Sidebar from "../components/layout/Sidebar";
 import TopNavbar from "../components/layout/TopNavbar";
 import useComparedProfiles from "../hooks/useComparedProfiles";
 import { PERIOD_DAYS, formatRange, getPeriod } from "../utils/insights";
+import useInsights from "../hooks/useInsights";
+import InsightsSummary from "../components/insights/InsightsSummary";
 
 function Breadcrumb() {
   return (
@@ -66,7 +68,8 @@ function Insights() {
 
   const usernames = useMemo(() => (username ? [username] : []), [username]);
   const [profile] = useComparedProfiles(usernames);
-
+  const insights = useInsights(username);
+  
   const period = useMemo(() => getPeriod(), []);
   const rangeLabel = formatRange(period);
 
@@ -158,6 +161,11 @@ function Insights() {
               Search a LeetCode username to see its submission rhythm.
             </div>
           )}
+
+          {profile && profile.status !== "error" && (
+            <InsightsSummary insights={insights} />
+          )}
+
         </main>
       </div>
     </div>

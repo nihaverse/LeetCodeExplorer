@@ -43,3 +43,29 @@ export async function getUserProfile(username) {
     throw new Error(data?.error || "Failed to fetch user profile");
   }
 }
+
+export async function getInsights(username) {
+  let response;
+  try {
+    response = await authFetch(
+      `${API_BASE_URL}/insights/${encodeURIComponent(username)}/`
+    );
+  } catch {
+    throw new Error("Could not reach the server. Please try again.");
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // response had no JSON body
+  }
+
+  if (response.status === 401) {
+    throw new Error("Your session has expired. Please log in again.");
+  }
+  if (!response.ok) {
+    throw new Error(data?.error || "Failed to load submission activity");
+  }
+  return data;
+}
