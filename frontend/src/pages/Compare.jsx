@@ -12,6 +12,7 @@ import SkillRadar from "../components/compare/SkillRadar";
 import SolveVelocity from "../components/compare/SolveVelocity";
 import DifficultyDelta from "../components/compare/DifficultyDelta";
 import ContestArc from "../components/compare/ContestArc";
+import PeerCoaching from "../components/compare/PeerCoaching";
 
 const MAX_PROFILES = 4;
 
@@ -136,6 +137,7 @@ function Compare() {
               <div className="xl:col-span-2">
                 <ContestArc profiles={profiles} />
               </div>
+              <PeerCoaching profiles={profiles} />
             </div>
           )}          
         </main>
