@@ -11,6 +11,7 @@ import Scoreboard from "../components/compare/Scoreboard";
 import SkillRadar from "../components/compare/SkillRadar";
 import SolveVelocity from "../components/compare/SolveVelocity";
 import DifficultyDelta from "../components/compare/DifficultyDelta";
+import ContestArc from "../components/compare/ContestArc";
 
 const MAX_PROFILES = 4;
 
@@ -130,6 +131,13 @@ function Compare() {
               <DifficultyDelta profiles={profiles} />
             </div>
           )}
+          {profiles.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <div className="xl:col-span-2">
+                <ContestArc profiles={profiles} />
+              </div>
+            </div>
+          )}          
         </main>
       </div>
     </div>
