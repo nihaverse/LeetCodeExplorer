@@ -1,7 +1,7 @@
 import datetime
 import logging
 import time
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 from django.core.cache import cache
@@ -162,8 +162,8 @@ def _contest(username):
     }
 
 
-def _calendar(username):
-    year = datetime.date.today().year
+def _calendar(username, year=None):
+    year = year or datetime.date.today().year
     body = _post(CALENDAR_QUERY, {"username": username, "year": year})
     user = _matched_user(body, "calendar")
     calendar = user.get("userCalendar") or {}
@@ -175,16 +175,27 @@ def _calendar(username):
     }
 
 
+def _year_from(query):
+    try:
+        year = int(query.get("year", [""])[0])
+    except ValueError:
+        return None
+    this_year = datetime.date.today().year
+    return year if 2000 <= year <= this_year else None
+
+
 def fetch_graphql(path):
     # `path` has the same shape the Alfa client used, so services.py stays unchanged.
-    parts = [unquote(p) for p in path.strip("/").split("/")]
+    split = urlsplit(path)
+    query = parse_qs(split.query)
+    parts = [unquote(p) for p in split.path.strip("/").split("/")]
 
     if len(parts) == 2 and parts[0] == "userContestRankingInfo":
         return _contest(parts[1])
     if len(parts) == 2 and parts[1] == "solved":
         return _solved(parts[0])
     if len(parts) == 2 and parts[1] == "calendar":
-        return _calendar(parts[0])
+        return _calendar(parts[0], _year_from(query))
     if len(parts) == 1:
         return _profile(parts[0])
 
