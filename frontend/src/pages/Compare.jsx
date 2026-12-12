@@ -13,6 +13,7 @@ import SolveVelocity from "../components/compare/SolveVelocity";
 import DifficultyDelta from "../components/compare/DifficultyDelta";
 import ContestArc from "../components/compare/ContestArc";
 import PeerCoaching from "../components/compare/PeerCoaching";
+import RosterHelp from "../components/compare/RosterHelp";
 
 const MAX_PROFILES = 4;
 
@@ -139,7 +140,8 @@ function Compare() {
               </div>
               <PeerCoaching profiles={profiles} />
             </div>
-          )}          
+          )}   
+          <RosterHelp profiles={profiles} />       
         </main>
       </div>
     </div>
