@@ -8,6 +8,7 @@ import useComparedProfiles from "../hooks/useComparedProfiles";
 import { PERIOD_DAYS, formatRange, getPeriod } from "../utils/insights";
 import useInsights from "../hooks/useInsights";
 import InsightsSummary from "../components/insights/InsightsSummary";
+import ContributionField from "../components/insights/ContributionField";
 
 function Breadcrumb() {
   return (
@@ -163,7 +164,13 @@ function Insights() {
           )}
 
           {profile && profile.status !== "error" && (
-            <InsightsSummary insights={insights} />
+            <>
+              <InsightsSummary insights={insights} />
+              <ContributionField
+                insights={insights}
+                username={profile.data?.username ?? profile.username}
+              />
+            </>
           )}
 
         </main>

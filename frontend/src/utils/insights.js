@@ -26,8 +26,8 @@ export function formatRange({ start, end }) {
   return `${formatDate(start, !sameYear)} – ${formatDate(end, true)}`;
 }
 
-const STREAK_TARGET = 14; // a streak this long earns full streak points
-const STEADY_WEEK_DAYS = 3; // active days a 7-day block needs to count as steady
+export const STREAK_TARGET = 14; // a streak this long earns full streak points
+export const STEADY_WEEK_DAYS = 3; // active days a 7-day block needs to count as steady
 
 export function summarize(days, previousTotal) {
   const total = days.reduce((sum, day) => sum + day.count, 0);
@@ -67,5 +67,9 @@ export function summarize(days, previousTotal) {
     score,
     change,
     previousTotal,
+    steadyBlocks,
+    blockCount: blocks.length,
   };
 }
+
+export const parseDay = (iso) => new Date(`${iso}T00:00:00Z`);
