@@ -10,6 +10,7 @@ import useInsights from "../hooks/useInsights";
 import InsightsSummary from "../components/insights/InsightsSummary";
 import ContributionField from "../components/insights/ContributionField";
 import DailyTrend from "../components/insights/DailyTrend";
+import MonthlyOutput from "../components/insights/MonthlyOutput";
 
 function Breadcrumb() {
   return (
@@ -172,8 +173,13 @@ function Insights() {
                 username={profile.data?.username ?? profile.username}
               />
               {(insights.status === "loading" || insights.status === "ready") && (
-                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                  <DailyTrend insights={insights} />
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
+                  <div className="xl:col-span-3">
+                    <DailyTrend insights={insights} />
+                  </div>
+                  <div className="xl:col-span-2">
+                    <MonthlyOutput insights={insights} />
+                  </div>
                 </div>
               )}
             </>
