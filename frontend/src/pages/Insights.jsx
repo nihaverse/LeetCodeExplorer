@@ -9,6 +9,7 @@ import { PERIOD_DAYS, formatRange, getPeriod } from "../utils/insights";
 import useInsights from "../hooks/useInsights";
 import InsightsSummary from "../components/insights/InsightsSummary";
 import ContributionField from "../components/insights/ContributionField";
+import DailyTrend from "../components/insights/DailyTrend";
 
 function Breadcrumb() {
   return (
@@ -170,6 +171,11 @@ function Insights() {
                 insights={insights}
                 username={profile.data?.username ?? profile.username}
               />
+              {(insights.status === "loading" || insights.status === "ready") && (
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  <DailyTrend insights={insights} />
+                </div>
+              )}
             </>
           )}
 
