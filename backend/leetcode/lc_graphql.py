@@ -48,6 +48,17 @@ query UserProfileCalendar($username: String!, $year: Int!) {
   }
 }"""
 
+SKILLS_QUERY = """
+query skillStats($username: String!) {
+  matchedUser(username: $username) {
+    tagProblemCounts {
+      advanced { tagName tagSlug problemsSolved }
+      intermediate { tagName tagSlug problemsSolved }
+      fundamental { tagName tagSlug problemsSolved }
+    }
+  }
+}"""
+
 
 def _post(query, variables):
     last_error = None
@@ -184,6 +195,17 @@ def _year_from(query):
     return year if 2000 <= year <= this_year else None
 
 
+def _skills(username):
+    body = _post(SKILLS_QUERY, {"username": username})
+    user = _matched_user(body, "skills")
+    counts = user.get("tagProblemCounts") or {}
+    return {
+        "fundamental": counts.get("fundamental") or [],
+        "intermediate": counts.get("intermediate") or [],
+        "advanced": counts.get("advanced") or [],
+    }
+
+
 def fetch_graphql(path):
     # `path` has the same shape the Alfa client used, so services.py stays unchanged.
     split = urlsplit(path)
@@ -196,6 +218,8 @@ def fetch_graphql(path):
         return _solved(parts[0])
     if len(parts) == 2 and parts[1] == "calendar":
         return _calendar(parts[0], _year_from(query))
+    if len(parts) == 2 and parts[1] == "skill":
+        return _skills(parts[0])
     if len(parts) == 1:
         return _profile(parts[0])
 
