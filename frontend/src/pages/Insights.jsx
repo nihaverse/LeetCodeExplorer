@@ -11,6 +11,7 @@ import InsightsSummary from "../components/insights/InsightsSummary";
 import ContributionField from "../components/insights/ContributionField";
 import DailyTrend from "../components/insights/DailyTrend";
 import MonthlyOutput from "../components/insights/MonthlyOutput";
+import InsightsCoaching from "../components/insights/InsightsCoaching";
 
 function Breadcrumb() {
   return (
@@ -179,6 +180,13 @@ function Insights() {
                   </div>
                   <div className="xl:col-span-2">
                     <MonthlyOutput insights={insights} />
+                  </div>
+                </div>
+              )}
+              {(insights.status === "loading" || insights.status === "ready") && (
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  <div className="xl:col-start-2">
+                    <InsightsCoaching insights={insights} />
                   </div>
                 </div>
               )}
