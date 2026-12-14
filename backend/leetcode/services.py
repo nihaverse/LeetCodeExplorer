@@ -146,3 +146,24 @@ def get_insights(username):
         "days": days,
         "previousTotal": previous_total,
     }
+
+def get_topics(username):
+    name = quote(username, safe="")
+    data = fetch(f"/{name}/skill")
+
+    topics = []
+    seen = set()
+    for level in ("fundamental", "intermediate", "advanced"):
+        for item in data.get(level) or []:
+            slug = item.get("tagSlug")
+            tag_name = item.get("tagName")
+            solved = item.get("problemsSolved") or 0
+            if not slug or not tag_name or solved <= 0 or slug in seen:
+                continue
+            seen.add(slug)
+            topics.append(
+                {"name": tag_name, "slug": slug, "level": level, "solved": solved}
+            )
+
+    topics.sort(key=lambda topic: (-topic["solved"], topic["name"]))
+    return {"topics": topics}
