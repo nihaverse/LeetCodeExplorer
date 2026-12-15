@@ -15,7 +15,9 @@ A LeetCode analytics app: sign in with Google, search a username, and see solved
 | Dashboard with real data | Done |
 | Django backend, PostgreSQL, deployed | Done |
 | Privacy policy page | Done |
-| Compare Users page, Visual insights, Saved profiles | Planned |
+| Compare Users page (roster, scoreboard, charts, coaching tips) | Done |
+| Visual insights page (daily rhythm, trends, topics, coaching) | Done |
+| Saved profiles | Planned |
 | Python MCP server and AI Companion | Planned |
 
 ## Tech stack
@@ -41,7 +43,7 @@ LeetCode GraphQL   (DATA_SOURCE=graphql)
   or alfa-leetcode-api   (DATA_SOURCE=alfa, optional fallback)
 ```
 
-The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*` and `/api/profile/*` to Django, so the refresh cookie is first-party and stays same-site. Routes are listed explicitly in `frontend/vercel.json`. If you add a new backend route, add a rule for it there too.
+The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*`, `/api/profile/*`, `/api/insights/*` and `/api/topics/*` to Django, so the refresh cookie is first-party and stays same-site. Routes are listed explicitly in `frontend/vercel.json`. If you add a new backend route, add a rule for it there too.
 
 ## Authentication
 
@@ -63,8 +65,8 @@ LeetCode/
 │   ├── public/privacy.html  static privacy policy page
 │   └── src/
 │       ├── api/             authClient.js, leetcodeClient.js
-│       ├── components/      common, dashboard, landing, layout, login
-│       ├── hooks/           useLeetCodeUser.js
+│       ├── components/      common, compare, dashboard, insights, landing, layout, login
+│       ├── hooks/           useLeetCodeUser, useComparedProfiles, useInsights, useTopics
 │       ├── pages/           LandingPage, LoginPage, Dashboard
 │       └── styles/          theme.css (design tokens)
 └── backend/
@@ -80,6 +82,8 @@ LeetCode/
 | `/` | Landing page |
 | `/login` | Sign in with Google (Login and Sign Up show the same Google button) |
 | `/dashboard` | Profile dashboard (login required) |
+| `/compare` | Compare up to 4 profiles (login required). Usernames live in the URL: `/compare?users=a,b` |
+| `/insights` | Submission rhythm for one profile (login required): `/insights?user=name` |
 | `/privacy.html` | Privacy policy (static page) |
 
 ## API
@@ -94,8 +98,11 @@ All routes need a valid access token except the auth routes.
 | `POST /api/auth/logout/` | Blacklist the refresh token and clear the cookie (needs CSRF) |
 | `GET /api/auth/me/` | The current user |
 | `GET /api/profile/<username>/` | Normalized LeetCode profile |
+| `GET /api/insights/<username>/` | Daily submission counts for the last 84 days (UTC), plus the total of the 84 days before that |
+| `GET /api/topics/<username>/` | All-time solve counts per topic (only topics with solves) |
 
 The profile response contains name, avatar, country, solved counts, acceptance rate, streak, contest stats (or `null` if the user never took part in a contest), the last 6 attended contests, and 12 weeks of submission activity. Successful profiles are cached for 10 minutes, and a stale copy (up to one day) is served if the data source fails. Errors return `{"error": "..."}` with a matching status: `404` user not found, `429` rate limit, `502`/`504` upstream problems.
+Insights and topics responses are cached the same way as profiles (10 minutes, with a stale copy for up to one day if LeetCode fails).
 
 ## Data source
 
@@ -192,6 +199,9 @@ Runs on `http://localhost:5173`. The Vite dev server proxies `/api` to Django, s
 - Weekly activity counts **submissions**, not solved problems, because that is what LeetCode's calendar provides. The calendar covers the current year.
 - Design elements that LeetCode data cannot support (yearly target, peer percentile, weekly quest) are intentionally left out.
 - Sign-in is Google only, so there is no email-and-password login or password reset. If Google is unavailable, nobody can sign in.
+- Insights are built from LeetCode's submission calendar, which counts **submissions** per **UTC** day. A submission near midnight can land on the neighbouring day.
+- The consistency score is this project's own formula: 60% active-day coverage, 25% longest streak (full marks at 14 days) and 15% steady weeks (7-day blocks with 3+ active days).
+- Topic counts are **all-time**, because LeetCode does not date them. One problem can count under several topics.
 
 ## Credits
 
