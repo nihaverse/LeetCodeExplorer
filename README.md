@@ -17,7 +17,6 @@ A LeetCode analytics app: sign in with Google, search a username, and see solved
 | Privacy policy page | Done |
 | Compare Users page (roster, scoreboard, charts, coaching tips) | Done |
 | Visual insights page (daily rhythm, trends, topics, coaching) | Done |
-| Saved profiles | Planned |
 | Python MCP server and AI Companion | Planned |
 
 ## Tech stack
