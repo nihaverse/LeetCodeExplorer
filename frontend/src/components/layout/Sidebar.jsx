@@ -1,11 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { Code2, LayoutDashboard, Users, BarChart3 } from "lucide-react";
-
-const menu = [
-  { title: "Profile dashboard", icon: LayoutDashboard, to: "/dashboard" },
-  { title: "Compare users", icon: Users, to: "/compare" },
-  { title: "Visual insights", icon: BarChart3, to: "/insights" },
-];
+import { Code2 } from "lucide-react";
+import { NAV_ITEMS } from "./navItems";
 
 function Sidebar() {
   return (
@@ -30,7 +25,7 @@ function Sidebar() {
       </p>
 
       <nav className="space-y-2 px-4">
-        {menu.map(({ title, icon: Icon, to }) => (
+        {NAV_ITEMS.map(({ title, icon: Icon, to }) => (
           <NavLink
             key={title}
             to={to}

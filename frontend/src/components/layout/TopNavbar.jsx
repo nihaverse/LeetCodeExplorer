@@ -1,5 +1,7 @@
 import { Bell, LogOut } from "lucide-react";
+
 import SearchBar from "../dashboard/SearchBar";
+import MobileNav from "./MobileNav";
 import { getCurrentUser, logout } from "../../api/authClient";
 
 function TopNavbar({ onSearch, loading, left }) {
@@ -11,10 +13,14 @@ function TopNavbar({ onSearch, loading, left }) {
 
   return (
     <header className="fixed left-0 right-0 top-0 z-40 h-20 border-b border-border bg-background/85 backdrop-blur-xl lg:left-72">
-      <div className="flex h-full items-center justify-between gap-4 px-4 lg:px-8">
-        {left ?? <SearchBar onSearch={onSearch} loading={loading} />}
+      <div className="flex h-full items-center gap-3 px-4 sm:gap-4 lg:px-8">
+        <MobileNav />
 
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 items-center">
+          {left ?? <SearchBar onSearch={onSearch} loading={loading} />}
+        </div>
+
+        <div className="hidden items-center gap-4 md:flex">
           <button className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white/5 transition-colors hover:bg-white/10">
             <Bell size={18} />
           </button>
