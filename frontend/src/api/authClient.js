@@ -46,45 +46,74 @@ function messageFrom(data, fallback) {
 
 // Proxy or server is down or waking up: show one clear message instead of the raw body.
 const SERVER_DOWN = new Set([502, 503, 504]);
+const TIMEOUT_CSRF = 30000; // 30 s per attempt
+const TIMEOUT_DEFAULT = 60000; // 60 s, enough for a cold start
+const CSRF_GAPS = [1000, 2000]; // waits before retry 1 and retry 2
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function request(path, { method = "GET", body, headers = {} } = {}) {
-  let response;
+async function request(
+  path,
+  { method = "GET", body, headers = {}, timeout = TIMEOUT_DEFAULT } = {}
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      method,
-      headers: {
-        ...(body ? { "Content-Type": "application/json" } : {}),
-        ...headers,
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: "same-origin", // sends the httpOnly refresh cookie
-    });
-  } catch {
-    throw new Error("Could not reach the server. Please try again.");
-  }
+    let response;
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        headers: {
+          ...(body ? { "Content-Type": "application/json" } : {}),
+          ...headers,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: "same-origin", // sends the httpOnly refresh cookie
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err.name === "AbortError") {
+        const timeoutError = new Error("Server is taking too long. Please try again.");
+        timeoutError.timeout = true;
+        throw timeoutError;
+      }
+      throw new Error("Could not reach the server. Please try again.");
+    }
 
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    // no JSON body (e.g. 204)
-  }
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      // no JSON body (e.g. 204)
+    }
 
-  if (!response.ok) {
-    const message = SERVER_DOWN.has(response.status)
-      ? "Server is not reachable right now. Please try again."
-      : messageFrom(data, "Something went wrong.");
-    const error = new Error(message);
-    error.status = response.status;
-    throw error;
+    if (!response.ok) {
+      const message = SERVER_DOWN.has(response.status)
+        ? "Server is not reachable right now. Please try again."
+        : messageFrom(data, "Something went wrong.");
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }
 
-// Refresh and logout need the CSRF token because the browser attaches the cookie by itself.
+// Only this GET is retried: it changes nothing on the server, so repeating it is safe.
 async function csrfHeaders() {
-  const { csrfToken } = await request("/auth/csrf/");
-  return { "X-CSRFToken": csrfToken };
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const { csrfToken } = await request("/auth/csrf/", { timeout: TIMEOUT_CSRF });
+      return { "X-CSRFToken": csrfToken };
+    } catch (error) {
+      const retryable =
+        error.timeout || error.status === undefined || error.status >= 500;
+      if (!retryable || attempt >= CSRF_GAPS.length) throw error;
+      await sleep(CSRF_GAPS[attempt]);
+    }
+  }
 }
 
 const isCsrfError = (error) =>
