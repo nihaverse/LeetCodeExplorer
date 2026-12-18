@@ -44,6 +44,9 @@ function messageFrom(data, fallback) {
   return fallback;
 }
 
+// Proxy or server is down or waking up: show one clear message instead of the raw body.
+const SERVER_DOWN = new Set([502, 503, 504]);
+
 async function request(path, { method = "GET", body, headers = {} } = {}) {
   let response;
   try {
@@ -68,7 +71,10 @@ async function request(path, { method = "GET", body, headers = {} } = {}) {
   }
 
   if (!response.ok) {
-    const error = new Error(messageFrom(data, "Something went wrong."));
+    const message = SERVER_DOWN.has(response.status)
+      ? "Server is not reachable right now. Please try again."
+      : messageFrom(data, "Something went wrong.");
+    const error = new Error(message);
     error.status = response.status;
     throw error;
   }
