@@ -42,7 +42,7 @@ LeetCode GraphQL   (DATA_SOURCE=graphql)
   or alfa-leetcode-api   (DATA_SOURCE=alfa, optional fallback)
 ```
 
-The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*`, `/api/profile/*`, `/api/insights/*` and `/api/topics/*` to Django, so the refresh cookie is first-party and stays same-site. Routes are listed explicitly in `frontend/vercel.json`. If you add a new backend route, add a rule for it there too.
+The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*`, `/api/profile/*`, `/api/insights/*` and `/api/topics/*` to Django, so the refresh cookie is first-party and stays same-site. Routes are listed explicitly in `frontend/vercel.json`. If you add a new backend route, add a rule for it there too.The proxy stops waiting for Django after 55 s and logs only the method, path, status and duration of each request, never cookies, headers or bodies.
 
 ## Authentication
 
@@ -53,6 +53,14 @@ The browser only talks to the Vercel domain. The proxy forwards `/api/auth/*`, `
 - Refresh tokens **rotate** on every refresh, and used tokens are **blacklisted**. Logout blacklists the current one.
 - Refresh and logout require a **CSRF token** (`GET /api/auth/csrf/`, sent back as `X-CSRFToken`).
 - `/dashboard` is a protected route. A logged-in user opening `/login` is sent to the dashboard.
+
+### Session reliability
+
+- **Three session states.** Restoring a session returns `authed`, `anon` or `unavailable`. Only a real 401 counts as logged out. A network error or a sleeping server shows a "server may be waking up" message and a Retry button instead of redirecting to login.
+- **Safe retries.** Only the `GET` for the CSRF token is retried (twice, with short waits). Refresh, logout and Google sign-in are never retried automatically, because they change state on the server. A refresh that fails with a CSRF error is repeated once, since Django rejects it before touching the token.
+- **Timeouts.** The browser waits up to 30 s per CSRF attempt and 60 s for other auth calls, enough for a Render cold start. The Vercel proxy gives up after 55 s and returns a clear 504.
+- **Logout.** Logout runs under the same Web Lock as token refresh, so the two never race. The local session is cleared only after the server confirms, and a failed logout shows an error instead of looking successful.
+- **Google button.** It shows loading and signing-in states, ignores a second click while a sign-in runs, and can reload Google's script after a failed load.
 
 ## Project structure
 
@@ -92,8 +100,8 @@ All routes need a valid access token except the auth routes.
 | Method and path | Purpose |
 | :--- | :--- |
 | `GET /api/auth/csrf/` | Get a CSRF token |
-| `POST /api/auth/google/` | Body `{ "credential": "<Google ID token>" }`. Signs in or creates the account, returns `user` and `access`, sets the refresh cookie |
-| `POST /api/auth/token/refresh/` | New access token from the cookie (needs CSRF) |
+| `POST /api/auth/google/` | Body `{ "credential": "<Google ID token>" }`. Signs in or creates the account, returns `user` and `access`, sets the refresh cookie. Returns 503 if Google's certificates cannot be fetched |
+| `POST /api/auth/token/refresh/` | New access token from the cookie (needs CSRF). Returns 401 if the user no longer exists ||
 | `POST /api/auth/logout/` | Blacklist the refresh token and clear the cookie (needs CSRF) |
 | `GET /api/auth/me/` | The current user |
 | `GET /api/profile/<username>/` | Normalized LeetCode profile |
@@ -201,6 +209,7 @@ Runs on `http://localhost:5173`. The Vite dev server proxies `/api` to Django, s
 - Insights are built from LeetCode's submission calendar, which counts **submissions** per **UTC** day. A submission near midnight can land on the neighbouring day.
 - The consistency score is this project's own formula: 60% active-day coverage, 25% longest streak (full marks at 14 days) and 15% steady weeks (7-day blocks with 3+ active days).
 - Topic counts are **all-time**, because LeetCode does not date them. One problem can count under several topics.
+- Refresh tokens rotate. If a refresh succeeds on the server but its response never reaches the browser (for example a proxy timeout), the browser keeps the old, now blacklisted token and the user has to sign in again. Refresh is not retried automatically, to avoid exactly this kind of token loss.
 
 ## Credits
 
