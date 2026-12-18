@@ -24,6 +24,8 @@ from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
 )
+from django.db import IntegrityError, transaction
+from google.auth.exceptions import TransportError
 
 User = get_user_model()
 
@@ -110,7 +112,7 @@ def refresh_view(request):
     serializer = TokenRefreshSerializer(data={"refresh": token})
     try:
         serializer.is_valid(raise_exception=True)
-    except (TokenError, InvalidToken, AuthenticationFailed):
+    except (TokenError, InvalidToken, AuthenticationFailed, User.DoesNotExist):
         response = Response(
             {"error": "Session expired. Please log in again."},
             status=status.HTTP_401_UNAUTHORIZED,
@@ -173,6 +175,11 @@ def google_login_view(request):
         info = google_id_token.verify_oauth2_token(
             credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID
         )
+    except TransportError:
+        return Response(
+            {"error": "Could not verify with Google. Please try again."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     except ValueError:
         return Response(
             {"error": "Invalid Google token."}, status=status.HTTP_401_UNAUTHORIZED
@@ -188,12 +195,20 @@ def google_login_view(request):
     name = (info.get("name") or email.split("@")[0])[:150]
 
     user = User.objects.filter(username=email).first()
-    created = user is None
+    created = False
 
-    if created:
-        # No password: this account can only be entered through Google (until password reset exists).
-        user = User.objects.create_user(username=email, email=email, first_name=name)
-    else:
+    if user is None:
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=email, email=email, first_name=name
+                )
+            created = True
+        except IntegrityError:
+            # another request created this user a moment ago: use that one
+            user = User.objects.get(username=email)
+
+    if not created:
         if not user.is_active:
             return Response(
                 {"error": "This account is disabled."},
