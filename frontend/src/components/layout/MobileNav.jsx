@@ -4,12 +4,14 @@ import { NavLink } from "react-router-dom";
 import { Code2, LogOut, Menu, X } from "lucide-react";
 
 import { NAV_ITEMS } from "./navItems";
-import { getCurrentUser, logout } from "../../api/authClient";
+import { getCurrentUser } from "../../api/authClient";
+import useLogout from "../../hooks/useLogout";
 
 function MobileNav() {
   const [open, setOpen] = useState(false);
   const user = getCurrentUser();
   const initial = user?.name?.[0]?.toUpperCase() ?? "?";
+  const { handleLogout, pending, error } = useLogout();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -116,16 +118,19 @@ function MobileNav() {
                     </div>
                   </div>
                 )}
+                {error && (
+                  <p role="alert" className="mb-2 text-center text-xs text-coral">
+                    {error}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    logout();
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-muted transition-colors hover:bg-white/5 hover:text-coral"
+                  onClick={handleLogout}
+                  disabled={pending}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-muted transition-colors hover:bg-white/5 hover:text-coral disabled:cursor-wait disabled:opacity-50"
                 >
                   <LogOut size={18} />
-                  Log out
+                  {pending ? "Logging out..." : "Log out"}
                 </button>
               </div>
             </aside>
