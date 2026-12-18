@@ -1,4 +1,5 @@
 const BACKEND = "https://leetcode-explorer-backend.onrender.com";
+const UPSTREAM_TIMEOUT_MS = 55000; // shorter than the client's 60 s
 
 const SKIP_REQ = new Set([
   "connection", "keep-alive", "transfer-encoding", "upgrade",
@@ -6,8 +7,17 @@ const SKIP_REQ = new Set([
 ]);
 
 export default async function handler(req, res) {
+  const started = Date.now();
+  const method = req.method || "GET";
+  const path = (req.url || "").split("?")[0]; // no query string in logs
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  // Only method, path, status and duration are logged: never cookies, headers or bodies.
+  const log = (status, note = "") =>
+    console.log(`proxy ${method} ${path} ${status} ${Date.now() - started}ms${note}`);
+
   try {
-    const method = req.method || "GET";
     const target = BACKEND + req.url;
 
     const headers = {};
@@ -23,7 +33,16 @@ export default async function handler(req, res) {
         : JSON.stringify(req.body);
     }
 
-    const upstream = await fetch(target, { method, headers, body, redirect: "manual" });
+    const upstream = await fetch(target, {
+      method,
+      headers,
+      body,
+      redirect: "manual",
+      signal: controller.signal,
+    });
+
+    // Read the whole body first, so a timeout can never leave Set-Cookie on an error response.
+    const payload = Buffer.from(await upstream.arrayBuffer());
 
     res.status(upstream.status);
     const setCookies = upstream.headers.getSetCookie?.() ?? [];
@@ -34,8 +53,17 @@ export default async function handler(req, res) {
       res.setHeader(key, value);
     });
 
-    res.send(Buffer.from(await upstream.arrayBuffer()));
-  } catch {
-    res.status(502).json({ error: "Proxy could not reach the backend." });
+    log(upstream.status);
+    res.send(payload);
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      log(504, " timeout");
+      res.status(504).json({ error: "Backend took too long to respond." });
+    } else {
+      log(502, ` ${err?.name || "error"}`);
+      res.status(502).json({ error: "Proxy could not reach the backend." });
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
