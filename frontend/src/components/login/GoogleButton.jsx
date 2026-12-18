@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginWithGoogle } from "../../api/authClient";
 
@@ -9,20 +9,32 @@ const SCRIPT_SRC = "https://accounts.google.com/gsi/client";
 const GOOGLE_W = 400;
 const GOOGLE_H = 40;
 
+let scriptPromise = null;
+let initialized = false;
+let credentialHandler = null; // always points at the latest handler of the mounted button
+
 function loadGoogleScript() {
   if (window.google?.accounts?.id) return Promise.resolve();
+  if (scriptPromise) return scriptPromise;
 
-  return new Promise((resolve, reject) => {
-    let script = document.querySelector(`script[src="${SCRIPT_SRC}"]`);
-    if (!script) {
-      script = document.createElement("script");
-      script.src = SCRIPT_SRC;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener("load", resolve, { once: true });
-    script.addEventListener("error", reject, { once: true });
+  scriptPromise = new Promise((resolve, reject) => {
+    // a failed or stale tag never fires load again, so start from a fresh one
+    document
+      .querySelectorAll(`script[src="${SCRIPT_SRC}"]`)
+      .forEach((tag) => tag.remove());
+
+    const script = document.createElement("script");
+    script.src = SCRIPT_SRC;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => {
+      script.remove();
+      scriptPromise = null; // lets "Try again" load it from scratch
+      reject(new Error("Google script failed to load"));
+    };
+    document.head.appendChild(script);
   });
+  return scriptPromise;
 }
 
 function GoogleMark() {
@@ -52,28 +64,65 @@ function GoogleButton({ onError }) {
   const navigate = useNavigate();
   const wrapper = useRef(null);
   const overlay = useRef(null);
+  const busy = useRef(false);
 
+  const [status, setStatus] = useState("loading"); // loading | ready | error
+  const [signingIn, setSigningIn] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  // Latest login handler; the second click while one login runs is ignored.
+  useEffect(() => {
+    credentialHandler = async ({ credential }) => {
+      if (busy.current) return;
+      busy.current = true;
+      setSigningIn(true);
+      onError?.("");
+      try {
+        await loginWithGoogle(credential);
+        navigate("/dashboard", { replace: true });
+      } catch (err) {
+        onError?.(err.message);
+      } finally {
+        busy.current = false;
+        setSigningIn(false);
+      }
+    };
+    return () => {
+      credentialHandler = null;
+    };
+  }, [navigate, onError]);
+
+  // After 5 s of signing in, tell the user the server may be waking up.
+  useEffect(() => {
+    if (!signingIn) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, [signingIn]);
+
+  // Load the script and draw Google's button; "Try again" re-runs this.
   useEffect(() => {
     if (!CLIENT_ID) return undefined;
     let active = true;
     let observer;
+    setStatus("loading");
 
     loadGoogleScript()
       .then(() => {
         if (!active || !overlay.current || !wrapper.current) return;
 
-        window.google.accounts.id.initialize({
-          client_id: CLIENT_ID,
-          callback: async ({ credential }) => {
-            try {
-              await loginWithGoogle(credential);
-              navigate("/dashboard", { replace: true });
-            } catch (err) {
-              onError?.(err.message);
-            }
-          },
-        });
+        if (!initialized) {
+          window.google.accounts.id.initialize({
+            client_id: CLIENT_ID,
+            callback: (response) => credentialHandler?.(response),
+          });
+          initialized = true;
+        }
 
+        overlay.current.innerHTML = "";
         window.google.accounts.id.renderButton(overlay.current, {
           theme: "outline",
           size: "large",
@@ -93,14 +142,24 @@ function GoogleButton({ onError }) {
         fit();
         observer = new ResizeObserver(fit);
         observer.observe(wrapper.current);
+        setStatus("ready");
       })
-      .catch(() => onError?.("Could not load Google sign-in. Please try again."));
+      .catch(() => {
+        if (!active) return;
+        setStatus("error");
+        onError?.("Could not load Google sign-in. Please try again.");
+      });
 
     return () => {
       active = false;
       observer?.disconnect();
     };
-  }, [navigate, onError]);
+  }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const retry = () => {
+    onError?.("");
+    setAttempt((n) => n + 1);
+  };
 
   if (!CLIENT_ID) {
     return (
@@ -110,22 +169,51 @@ function GoogleButton({ onError }) {
     );
   }
 
+  const clickable = status === "ready" && !signingIn;
+  const label = signingIn
+    ? "Signing in..."
+    : status === "loading"
+      ? "Loading Google sign-in..."
+      : "Continue with Google";
+
   return (
-    <div
-      ref={wrapper}
-      className="relative h-11 w-full overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] transition hover:border-white/20 hover:bg-white/[0.07]"
-    >
-      <div className="pointer-events-none flex h-full items-center justify-center gap-3 text-sm font-medium text-[#e8d8c9]">
-        <GoogleMark />
-        Continue with Google
+    <div>
+      <div
+        ref={wrapper}
+        className={`relative h-11 w-full overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] transition hover:border-white/20 hover:bg-white/[0.07] ${
+          clickable ? "" : "opacity-60"
+        }`}
+      >
+        <div className="pointer-events-none flex h-full items-center justify-center gap-3 text-sm font-medium text-[#e8d8c9]">
+          <GoogleMark />
+          {label}
+        </div>
+
+        {/* Google's real button: invisible, scaled to cover the whole area; blocked while not clickable. */}
+        <div
+          ref={overlay}
+          className={`absolute left-0 top-0 opacity-[0.01] ${
+            clickable ? "" : "pointer-events-none"
+          }`}
+          style={{ transformOrigin: "0 0" }}
+        />
       </div>
 
-      {/* Google's real button: invisible, scaled to cover the whole area, and it receives the click. */}
-      <div
-        ref={overlay}
-        className="absolute left-0 top-0 opacity-[0.01]"
-        style={{ transformOrigin: "0 0" }}
-      />
+      {status === "error" && (
+        <button
+          type="button"
+          onClick={retry}
+          className="mt-3 w-full text-center text-sm font-semibold text-[#e98f63] transition hover:text-[#f4b08c]"
+        >
+          Try again
+        </button>
+      )}
+
+      {slow && (
+        <p className="mt-3 text-center text-xs text-[#a89888]">
+          The server may be waking up. Please wait.
+        </p>
+      )}
     </div>
   );
 }
