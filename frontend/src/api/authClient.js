@@ -1,7 +1,107 @@
-let refreshing = null;
+// Same-origin by default: Vite proxy in dev, Vercel rewrite in production.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
+
+/* ---------- in-memory session (never written to storage) ---------- */
+
+let accessToken = null;
+let currentUser = null;
+const listeners = new Set();
+
+export const getAccessToken = () => accessToken;
+export const getCurrentUser = () => currentUser;
+
+export function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function notify() {
+  listeners.forEach((listener) => listener(currentUser));
+}
+
+function setSession(token, user) {
+  accessToken = token;
+  if (user !== undefined) currentUser = user;
+  // A refresh restores the token before we know the user; that is not a logout.
+  if (currentUser) notify();
+}
+
+function clearSession() {
+  accessToken = null;
+  currentUser = null;
+  notify();
+}
+
+/* ---------- helpers ---------- */
+
+// Backend errors come as {error}, {detail} or {field: [messages]}
+function messageFrom(data, fallback) {
+  if (!data || typeof data !== "object") return fallback;
+  if (typeof data.error === "string") return data.error;
+  if (typeof data.detail === "string") return data.detail;
+  const first = Object.values(data)[0];
+  if (Array.isArray(first) && first.length) return String(first[0]);
+  return fallback;
+}
+
+async function request(path, { method = "GET", body, headers = {} } = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: "same-origin", // sends the httpOnly refresh cookie
+    });
+  } catch {
+    throw new Error("Could not reach the server. Please try again.");
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // no JSON body (e.g. 204)
+  }
+
+  if (!response.ok) {
+    const error = new Error(messageFrom(data, "Something went wrong."));
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+// Refresh and logout need the CSRF token because the browser attaches the cookie by itself.
+async function csrfHeaders() {
+  const { csrfToken } = await request("/auth/csrf/");
+  return { "X-CSRFToken": csrfToken };
+}
 
 const isCsrfError = (error) =>
   error.status === 403 && error.message.startsWith("CSRF Failed");
+
+/* ---------- login ---------- */
+
+export async function loginWithGoogle(credential) {
+  const data = await request("/auth/google/", {
+    method: "POST",
+    body: { credential },
+  });
+  setSession(data.access, data.user);
+  return data.user;
+}
+
+/* ---------- refresh (rotation-safe) ---------- */
+
+// Each refresh token works only once (rotation + blacklist). Within a tab, callers share
+// one request; across tabs, a Web Lock makes refreshes run one after another, so the
+// second tab sends the already-rotated cookie instead of the blacklisted one.
+// Results: "authed" | "anon" (really logged out) | "unavailable" (temporary problem).
+let refreshing = null;
 
 async function doRefresh(canRetry = true) {
   try {
@@ -16,6 +116,7 @@ async function doRefresh(canRetry = true) {
       clearSession();
       return "anon";
     }
+    // A CSRF failure never touches the refresh token, so one retry is safe.
     if (canRetry && isCsrfError(error)) return doRefresh(false);
     return "unavailable";
   }
@@ -36,6 +137,41 @@ export function refreshSession() {
   return refreshing;
 }
 
+/* ---------- logout ---------- */
+
+// Logout shares the refresh lock, so it never runs at the same time as a refresh.
+// The local session is cleared only after the server confirmed the logout.
+let loggingOut = null;
+
+async function doLogout(canRetry = true) {
+  try {
+    await request("/auth/logout/", {
+      method: "POST",
+      headers: await csrfHeaders(),
+    });
+  } catch (error) {
+    if (canRetry && isCsrfError(error)) return doLogout(false);
+    throw error; // the caller shows the message; the session stays
+  }
+}
+
+export function logout() {
+  if (loggingOut) return loggingOut;
+
+  const run = navigator.locks
+    ? navigator.locks.request("lc-refresh", () => doLogout())
+    : (refreshing || Promise.resolve()).catch(() => {}).then(() => doLogout());
+
+  loggingOut = run
+    .then(() => clearSession())
+    .finally(() => {
+      loggingOut = null;
+    });
+  return loggingOut;
+}
+
+/* ---------- restore session ---------- */
+
 async function loadUser() {
   const user = await request("/auth/me/", {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -43,6 +179,8 @@ async function loadUser() {
   setSession(accessToken, user);
 }
 
+// Called by the route guard. After a page reload memory is empty, so ask the cookie for a session.
+// Returns "authed" | "anon" | "unavailable".
 export async function restoreSession() {
   if (accessToken && currentUser) return "authed";
 
@@ -72,6 +210,8 @@ export async function restoreSession() {
     return "anon";
   }
 }
+
+/* ---------- authenticated requests ---------- */
 
 export async function authFetch(url, options = {}) {
   if (!accessToken) await refreshSession();

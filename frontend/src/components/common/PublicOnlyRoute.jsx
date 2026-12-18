@@ -8,8 +8,8 @@ function PublicOnlyRoute({ children }) {
   useEffect(() => {
     let active = true;
 
-    restoreSession().then((ok) => {
-      if (active && ok) navigate("/dashboard", { replace: true });
+    restoreSession().then((result) => {
+      if (active && result === "authed") navigate("/dashboard", { replace: true });
     });
 
     return () => {

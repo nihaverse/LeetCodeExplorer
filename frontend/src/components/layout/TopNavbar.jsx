@@ -2,14 +2,13 @@ import { Bell, LogOut } from "lucide-react";
 
 import SearchBar from "../dashboard/SearchBar";
 import MobileNav from "./MobileNav";
-import { getCurrentUser, logout } from "../../api/authClient";
+import { getCurrentUser } from "../../api/authClient";
+import useLogout from "../../hooks/useLogout";
 
 function TopNavbar({ onSearch, loading, left }) {
   const user = getCurrentUser();
   const initial = user?.name?.[0]?.toUpperCase() ?? "?";
-
-  // logout() clears the session; ProtectedRoute notices and sends you to /login.
-  const handleLogout = () => logout();
+  const { handleLogout, pending, error } = useLogout();
 
   return (
     <header className="fixed left-0 right-0 top-0 z-40 h-20 border-b border-border bg-background/85 backdrop-blur-xl lg:left-72">
@@ -32,14 +31,26 @@ function TopNavbar({ onSearch, loading, left }) {
             {initial}
           </div>
 
-          <button
-            onClick={handleLogout}
-            aria-label="Log out"
-            title="Log out"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white/5 transition-colors hover:bg-white/10 hover:text-coral"
-          >
-            <LogOut size={18} />
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={pending}
+              aria-label="Log out"
+              title="Log out"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white/5 transition-colors hover:bg-white/10 hover:text-coral disabled:cursor-wait disabled:opacity-50"
+            >
+              <LogOut size={18} />
+            </button>
+            {error && (
+              <p
+                role="alert"
+                className="absolute right-0 top-full mt-2 w-max max-w-[16rem] rounded-lg border border-border bg-surface px-3 py-2 text-xs text-coral"
+              >
+                {error}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </header>
