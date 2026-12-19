@@ -59,7 +59,18 @@ export default async function handler(req, res) {
       res.setHeader(key, value);
     });
 
-    log(upstream.status);
+    if (upstream.status === 429 || upstream.status === 403) {
+      // Evidence only: a few response headers and the body size, never cookies or the body itself.
+      const h = (name) => (upstream.headers.get(name) || "-").slice(0, 80);
+      log(
+        upstream.status,
+        ` blocked server=${h("server")} routing=${h("x-render-routing")}` +
+          ` mitigated=${h("cf-mitigated")} type=${h("content-type")}` +
+          ` retry-after=${h("retry-after")} ray=${h("cf-ray")} bytes=${payload.length}`
+      );
+    } else {
+      log(upstream.status);
+    }
     res.send(payload);
   } catch (err) {
     if (err?.name === "AbortError") {
