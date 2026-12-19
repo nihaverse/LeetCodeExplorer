@@ -28,9 +28,15 @@ export default async function handler(req, res) {
 
     let body;
     if (method !== "GET" && method !== "HEAD" && req.body != null) {
-      body = typeof req.body === "string" || Buffer.isBuffer(req.body)
-        ? req.body
-        : JSON.stringify(req.body);
+      const type = String(req.headers["content-type"] || "");
+      if (typeof req.body === "string" || Buffer.isBuffer(req.body)) {
+        body = req.body;
+      } else if (type.includes("application/x-www-form-urlencoded")) {
+        // Google posts a form: send it on as a form, not as JSON
+        body = new URLSearchParams(req.body).toString();
+      } else {
+        body = JSON.stringify(req.body);
+      }
     }
 
     const upstream = await fetch(target, {

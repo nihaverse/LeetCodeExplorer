@@ -1,3 +1,5 @@
+import hmac
+
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
@@ -26,6 +28,10 @@ from rest_framework_simplejwt.token_blacklist.models import (
 )
 from django.db import IntegrityError, transaction
 from google.auth.exceptions import TransportError
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
 
 User = get_user_model()
 
@@ -152,22 +158,23 @@ def revoke_all_refresh_tokens(user):
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)
 
+class GoogleLoginError(Exception):
+    def __init__(self, code, message, status_code):
+        super().__init__(message)
+        self.code = code  # short fixed word, safe to put in a URL
+        self.message = message
+        self.status_code = status_code
 
-@api_view(["POST"])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def google_login_view(request):
+
+def google_user_from_credential(credential):
+    """Verify a Google ID token and return (user, created). Raises GoogleLoginError."""
     if not settings.GOOGLE_CLIENT_ID:
-        return Response(
-            {"error": "Google login is not configured."},
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        raise GoogleLoginError(
+            "not_configured", "Google login is not configured.", 503
         )
-
-    credential = request.data.get("credential")
     if not credential or not isinstance(credential, str):
-        return Response(
-            {"error": "Missing Google credential."},
-            status=status.HTTP_400_BAD_REQUEST,
+        raise GoogleLoginError(
+            "missing_credential", "Missing Google credential.", 400
         )
 
     try:
@@ -176,20 +183,18 @@ def google_login_view(request):
             credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID
         )
     except TransportError:
-        return Response(
-            {"error": "Could not verify with Google. Please try again."},
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        raise GoogleLoginError(
+            "google_unavailable",
+            "Could not verify with Google. Please try again.",
+            503,
         )
     except ValueError:
-        return Response(
-            {"error": "Invalid Google token."}, status=status.HTTP_401_UNAUTHORIZED
-        )
+        raise GoogleLoginError("invalid_token", "Invalid Google token.", 401)
 
     email = str(info.get("email", "")).strip().lower()
     if not email or info.get("email_verified") is not True:
-        return Response(
-            {"error": "Your Google email is not verified."},
-            status=status.HTTP_401_UNAUTHORIZED,
+        raise GoogleLoginError(
+            "email_not_verified", "Your Google email is not verified.", 401
         )
 
     name = (info.get("name") or email.split("@")[0])[:150]
@@ -210,9 +215,8 @@ def google_login_view(request):
 
     if not created:
         if not user.is_active:
-            return Response(
-                {"error": "This account is disabled."},
-                status=status.HTTP_403_FORBIDDEN,
+            raise GoogleLoginError(
+                "account_disabled", "This account is disabled.", 403
             )
         if user.has_usable_password():
             # Pre-hijacking defence, see below.
@@ -220,6 +224,43 @@ def google_login_view(request):
             user.save(update_fields=["password"])
             revoke_all_refresh_tokens(user)
 
+    return user, created
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def google_login_view(request):
+    try:
+        user, created = google_user_from_credential(request.data.get("credential"))
+    except GoogleLoginError as error:
+        return Response({"error": error.message}, status=error.status_code)
+
     return auth_response(
         user, status.HTTP_201_CREATED if created else status.HTTP_200_OK
     )
+
+
+
+def _redirect(location):
+    response = HttpResponse(status=303)  # 303: the browser follows with a GET
+    response["Location"] = location
+    return response
+
+
+@csrf_exempt  # Google posts from another site; g_csrf_token is checked below instead
+@require_POST
+def google_redirect_view(request):
+    body_token = request.POST.get("g_csrf_token", "")
+    cookie_token = request.COOKIES.get("g_csrf_token", "")
+    if not body_token or not hmac.compare_digest(body_token, cookie_token):
+        return _redirect("/login?error=csrf")
+
+    try:
+        user, _created = google_user_from_credential(request.POST.get("credential"))
+    except GoogleLoginError as error:
+        return _redirect(f"/login?error={error.code}")
+
+    response = _redirect("/dashboard")
+    set_refresh_cookie(response, tokens_for(user)["refresh"])
+    return response
