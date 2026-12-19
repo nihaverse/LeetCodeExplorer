@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { loginWithGoogle } from "../../api/authClient";
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const SCRIPT_SRC = "https://accounts.google.com/gsi/client";
+// Must match an Authorized redirect URI in Google Cloud exactly.
+const REDIRECT_PATH = "/api/auth/google/redirect/";
 
 // Size of Google's own button when rendered with size "large" and width 400.
 const GOOGLE_W = 400;
@@ -11,7 +11,6 @@ const GOOGLE_H = 40;
 
 let scriptPromise = null;
 let initialized = false;
-let credentialHandler = null; // always points at the latest handler of the mounted button
 
 function loadGoogleScript() {
   if (window.google?.accounts?.id) return Promise.resolve();
@@ -61,47 +60,11 @@ function GoogleMark() {
 }
 
 function GoogleButton({ onError }) {
-  const navigate = useNavigate();
   const wrapper = useRef(null);
   const overlay = useRef(null);
-  const busy = useRef(false);
 
   const [status, setStatus] = useState("loading"); // loading | ready | error
-  const [signingIn, setSigningIn] = useState(false);
-  const [slow, setSlow] = useState(false);
   const [attempt, setAttempt] = useState(0);
-
-  // Latest login handler; the second click while one login runs is ignored.
-  useEffect(() => {
-    credentialHandler = async ({ credential }) => {
-      if (busy.current) return;
-      busy.current = true;
-      setSigningIn(true);
-      onError?.("");
-      try {
-        await loginWithGoogle(credential);
-        navigate("/dashboard", { replace: true });
-      } catch (err) {
-        onError?.(err.message);
-      } finally {
-        busy.current = false;
-        setSigningIn(false);
-      }
-    };
-    return () => {
-      credentialHandler = null;
-    };
-  }, [navigate, onError]);
-
-  // After 5 s of signing in, tell the user the server may be waking up.
-  useEffect(() => {
-    if (!signingIn) {
-      setSlow(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setSlow(true), 5000);
-    return () => clearTimeout(timer);
-  }, [signingIn]);
 
   // Load the script and draw Google's button; "Try again" re-runs this.
   useEffect(() => {
@@ -115,9 +78,12 @@ function GoogleButton({ onError }) {
         if (!active || !overlay.current || !wrapper.current) return;
 
         if (!initialized) {
+          // Redirect mode: Google posts the ID token to our backend, which sets the
+          // refresh cookie and redirects to /dashboard. No JavaScript callback runs.
           window.google.accounts.id.initialize({
             client_id: CLIENT_ID,
-            callback: (response) => credentialHandler?.(response),
+            ux_mode: "redirect",
+            login_uri: `${window.location.origin}${REDIRECT_PATH}`,
           });
           initialized = true;
         }
@@ -169,12 +135,7 @@ function GoogleButton({ onError }) {
     );
   }
 
-  const clickable = status === "ready" && !signingIn;
-  const label = signingIn
-    ? "Signing in..."
-    : status === "loading"
-      ? "Loading Google sign-in..."
-      : "Continue with Google";
+  const clickable = status === "ready";
 
   return (
     <div>
@@ -186,10 +147,10 @@ function GoogleButton({ onError }) {
       >
         <div className="pointer-events-none flex h-full items-center justify-center gap-3 text-sm font-medium text-[#e8d8c9]">
           <GoogleMark />
-          {label}
+          {status === "loading" ? "Loading Google sign-in..." : "Continue with Google"}
         </div>
 
-        {/* Google's real button: invisible, scaled to cover the whole area; blocked while not clickable. */}
+        {/* Google's real button: invisible, scaled to cover the whole area; blocked while not ready. */}
         <div
           ref={overlay}
           className={`absolute left-0 top-0 opacity-[0.01] ${
@@ -207,12 +168,6 @@ function GoogleButton({ onError }) {
         >
           Try again
         </button>
-      )}
-
-      {slow && (
-        <p className="mt-3 text-center text-xs text-[#a89888]">
-          The server may be waking up. Please wait.
-        </p>
       )}
     </div>
   );
