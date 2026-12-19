@@ -1,10 +1,26 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
 
 import GoogleButton from "./GoogleButton";
 
+// Backend sends a short fixed word after a failed Google redirect: /login?error=<word>
+const ERROR_MESSAGES = {
+  csrf: "Sign-in check failed. Please try again.",
+  invalid_token: "Google sign-in could not be verified. Please try again.",
+  google_unavailable: "Could not reach Google to verify sign-in. Please try again.",
+  email_not_verified: "Your Google email is not verified.",
+  account_disabled: "This account is disabled.",
+  missing_credential: "Google did not send the sign-in details. Please try again.",
+  not_configured: "Google sign-in is not configured.",
+};
+
 function LoginForm({ onSwitchToSignup }) {
-  const [error, setError] = useState("");
+  const [params] = useSearchParams();
+  const code = params.get("error");
+  const [error, setError] = useState(
+    code ? ERROR_MESSAGES[code] || "Sign-in failed. Please try again." : ""
+  );
 
   return (
     <section className="relative z-10 flex w-full items-center justify-center px-5 py-6 sm:px-8 lg:py-1">
