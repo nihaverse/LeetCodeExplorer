@@ -9,6 +9,7 @@ function ProtectedRoute({ children }) {
   const [status, setStatus] = useState("checking"); // checking | authed | anon | unavailable
   const [slow, setSlow] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -18,7 +19,9 @@ function ProtectedRoute({ children }) {
       .catch(() => "unavailable")
       .then((result) => {
         clearTimeout(timer);
-        if (active) setStatus(result);
+        if (!active) return;
+        setStatus(result);
+        if (result === "unavailable") setCooldown(10);
       });
 
     const unsubscribe = subscribe((user) => {
@@ -31,6 +34,13 @@ function ProtectedRoute({ children }) {
       unsubscribe();
     };
   }, [attempt]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+  
 
   const retry = () => {
     setSlow(false);
@@ -51,8 +61,13 @@ function ProtectedRoute({ children }) {
     return (
       <div className={SCREEN}>
         <p>Could not reach the server.</p>
-        <button type="button" onClick={retry} className="underline">
-          Retry
+        <button
+          type="button"
+          onClick={retry}
+          disabled={cooldown > 0}
+          className="underline disabled:cursor-wait disabled:no-underline disabled:opacity-50"
+        >
+          {cooldown > 0 ? `Retry in ${cooldown}s` : "Retry"}
         </button>
       </div>
     );

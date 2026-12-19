@@ -48,7 +48,7 @@ function messageFrom(data, fallback) {
 const SERVER_DOWN = new Set([502, 503, 504]);
 const TIMEOUT_CSRF = 30000; // 30 s per attempt
 const TIMEOUT_DEFAULT = 60000; // 60 s, enough for a cold start
-const CSRF_GAPS = [1000, 2000]; // waits before retry 1 and retry 2
+const CSRF_GAPS = [5000, 10000]; // waits before retry 1 and retry 2
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function request(
@@ -88,9 +88,14 @@ async function request(
     }
 
     if (!response.ok) {
-      const message = SERVER_DOWN.has(response.status)
-        ? "Server is not reachable right now. Please try again."
-        : messageFrom(data, "Something went wrong.");
+      let message;
+      if (response.status === 429) {
+        message = "Server is busy or waking up. Please wait a moment.";
+      } else if (SERVER_DOWN.has(response.status)) {
+        message = "Server is not reachable right now. Please try again.";
+      } else {
+        message = messageFrom(data, "Something went wrong.");
+      }
       const error = new Error(message);
       error.status = response.status;
       throw error;
@@ -109,7 +114,10 @@ async function csrfHeaders() {
       return { "X-CSRFToken": csrfToken };
     } catch (error) {
       const retryable =
-        error.timeout || error.status === undefined || error.status >= 500;
+        error.timeout ||
+        error.status === undefined ||
+        error.status === 429 ||
+        error.status >= 500;;
       if (!retryable || attempt >= CSRF_GAPS.length) throw error;
       await sleep(CSRF_GAPS[attempt]);
     }
