@@ -87,19 +87,25 @@ async function request(
       // no JSON body (e.g. 204)
     }
 
-    if (!response.ok) {
-      let message;
-      if (response.status === 429) {
-        message = "Server is busy or waking up. Please wait a moment.";
-      } else if (SERVER_DOWN.has(response.status)) {
-        message = "Server is not reachable right now. Please try again.";
-      } else {
-        message = messageFrom(data, "Something went wrong.");
-      }
-      const error = new Error(message);
-      error.status = response.status;
-      throw error;
+  if (!response.ok) {
+    // The proxy answers 503 {"code": "blocked"} when Render or Cloudflare refuses the request.
+    const blocked = response.status === 503 && data?.code === "blocked";
+    let message;
+    if (blocked) {
+      message =
+        "The server is asleep and not accepting requests yet. Please try again in a little while.";
+    } else if (response.status === 429) {
+      message = "Server is busy or waking up. Please wait a moment.";
+    } else if (SERVER_DOWN.has(response.status)) {
+      message = "Server is not reachable right now. Please try again.";
+    } else {
+      message = messageFrom(data, "Something went wrong.");
     }
+    const error = new Error(message);
+    error.status = response.status;
+    if (blocked) error.blocked = true;
+    throw error;
+  }
     return data;
   } finally {
     clearTimeout(timer);
@@ -114,10 +120,11 @@ async function csrfHeaders() {
       return { "X-CSRFToken": csrfToken };
     } catch (error) {
       const retryable =
-        error.timeout ||
-        error.status === undefined ||
-        error.status === 429 ||
-        error.status >= 500;;
+        !error.blocked &&
+        (error.timeout ||
+          error.status === undefined ||
+          error.status === 429 ||
+          error.status >= 500);
       if (!retryable || attempt >= CSRF_GAPS.length) throw error;
       await sleep(CSRF_GAPS[attempt]);
     }
@@ -159,6 +166,7 @@ async function doRefresh(canRetry = true) {
       clearSession();
       return "anon";
     }
+    if (error.blocked) return "blocked";
     // A CSRF failure never touches the refresh token, so one retry is safe.
     if (canRetry && isCsrfError(error)) return doRefresh(false);
     return "unavailable";
@@ -237,7 +245,7 @@ export async function restoreSession() {
     await loadUser();
     return "authed";
   } catch (error) {
-    if (error.status !== 401) return "unavailable";
+        if (error.status !== 401) return error.blocked ? "blocked" : "unavailable";
   }
 
   // access token rejected: refresh once, then try again
@@ -248,7 +256,7 @@ export async function restoreSession() {
     await loadUser();
     return "authed";
   } catch (error) {
-    if (error.status !== 401) return "unavailable";
+    if (error.status !== 401) return error.blocked ? "blocked" : "unavailable";
     clearSession();
     return "anon";
   }
