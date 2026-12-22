@@ -50,6 +50,38 @@ export default async function handler(req, res) {
     // Read the whole body first, so a timeout can never leave Set-Cookie on an error response.
     const payload = Buffer.from(await upstream.arrayBuffer());
 
+        // Render's sleeping-service limit or Cloudflare's challenge: retrying will not help.
+    // Tell the browser with one clear signal instead of passing the raw 429 on.
+    const routing = upstream.headers.get("x-render-routing") || "";
+    const challenged = upstream.headers.get("cf-mitigated") === "challenge";
+    if (
+      (upstream.status === 429 || upstream.status === 403) &&
+      (challenged || routing.includes("hibernate-rate-limited"))
+    ) {
+      const h = (name) => (upstream.headers.get(name) || "-").slice(0, 80);
+      log(
+        upstream.status,
+        ` blocked server=${h("server")} routing=${h("x-render-routing")}` +
+          ` mitigated=${h("cf-mitigated")} type=${h("content-type")}` +
+          ` retry-after=${h("retry-after")} ray=${h("cf-ray")} bytes=${payload.length}`
+      );
+
+      // Google's form post is a page navigation, so send the browser back to the login page
+      if (path.startsWith("/api/auth/google/redirect")) {
+        res.status(303);
+        res.setHeader("Location", "/login?error=blocked");
+        res.end();
+        return;
+      }
+
+      res.setHeader("Cache-Control", "no-store");
+      res.status(503).json({
+        code: "blocked",
+        error: "The server is not accepting requests right now.",
+      });
+      return;
+    }
+
     res.status(upstream.status);
     const setCookies = upstream.headers.getSetCookie?.() ?? [];
     if (setCookies.length) res.setHeader("Set-Cookie", setCookies);

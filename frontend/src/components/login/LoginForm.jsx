@@ -13,6 +13,7 @@ const ERROR_MESSAGES = {
   account_disabled: "This account is disabled.",
   missing_credential: "Google did not send the sign-in details. Please try again.",
   not_configured: "Google sign-in is not configured.",
+  blocked: "The server is asleep and not accepting requests yet. Please try again in a little while.",
 };
 
 function LoginForm({ onSwitchToSignup }) {
